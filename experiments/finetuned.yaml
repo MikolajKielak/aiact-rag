@@ -1,0 +1,16 @@
+# Base vs. fine-tuned embeddings. Train the model first:
+#   python scripts/finetune_embeddings.py
+#   aiact-rag eval --grid ../experiments/finetuned.yaml
+# "bge-small-aiact" is a folder in data/models/.
+defaults:
+  k_context: 5
+  k_candidates: 30
+  embedding_model: BAAI/bge-small-en-v1.5
+experiments:
+  - {chunker: structural, retriever: bm25}
+  - {chunker: structural, retriever: dense}
+  - {chunker: structural, retriever: hybrid}
+  - {chunker: structural, retriever: hybrid, rerank: true}
+  - {chunker: structural, retriever: dense, embedding_model: bge-small-aiact}
+  - {chunker: structural, retriever: hybrid, embedding_model: bge-small-aiact}
+  - {chunker: structural, retriever: hybrid, rerank: true, embedding_model: bge-small-aiact}
