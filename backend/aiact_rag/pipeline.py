@@ -27,6 +27,7 @@ DATA_DIR = Path(os.getenv("AIACT_DATA_DIR", ROOT / "data"))
 UNITS_PATH = DATA_DIR / "processed" / "units.jsonl"
 CACHE_DIR = DATA_DIR / "cache"
 
+MODELS_DIR = DATA_DIR / "models"  # fine-tuned models, not in git
 DEFAULT_EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 RETRIEVERS = ("bm25", "lsa", "dense", "hybrid", "hybrid-lsa")
 
@@ -42,7 +43,10 @@ class RAGConfig:
 
     @property
     def name(self) -> str:
-        return f"{self.chunker}/{self.retriever}" + ("+rerank" if self.rerank else "")
+        name = f"{self.chunker}/{self.retriever}"
+        if self.retriever in {"dense", "hybrid"} and self.embedding_model != DEFAULT_EMBEDDING_MODEL:
+            name += f"[{Path(self.embedding_model).name}]"
+        return name + ("+rerank" if self.rerank else "")
 
 
 @dataclass
@@ -93,7 +97,9 @@ class RAGSystem:
         elif kind == "lsa":
             r = LSARetriever(chunks)
         elif kind == "dense":
-            r = EmbeddingRetriever(chunks, cfg.embedding_model, cache_dir=self.cache_dir / "embeddings")
+            local = MODELS_DIR / cfg.embedding_model
+            model_name = str(local) if local.exists() else cfg.embedding_model
+            r = EmbeddingRetriever(chunks, model_name, cache_dir=self.cache_dir / "embeddings")
         elif kind == "hybrid":
             r = HybridRetriever([self._sub(cfg, "bm25"), self._sub(cfg, "dense")])
         elif kind == "hybrid-lsa":

@@ -21,7 +21,7 @@ const steps = [
   },
   {
     title: "5. Evaluate",
-    text: "A hand-written test set with the correct provisions for each question measures retrieval (Hit@k, MRR, nDCG) and answers (key facts, citation accuracy, refusals).",
+    text: "Questions with known correct provisions, split into dev and test, measure retrieval (Hit@k, MRR, nDCG) and answers (key facts, citation accuracy, refusals).",
   },
 ];
 

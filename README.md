@@ -43,24 +43,29 @@ The evaluation set has 259 questions in two splits:
 - **dev** (76 questions, 71 answerable): used to make decisions such as stemming and chunking.
 - **test** (183 questions, 171 answerable): added later and never used for tuning. These are the numbers to quote.
 
-These are offline baselines (BM25 and LSA, no neural models) on the **test** split, with 95% bootstrap confidence intervals. Run `make eval-full` to add dense, hybrid and reranked pipelines.
+Results on the **test** split, with 95% bootstrap confidence intervals:
 
 | Pipeline | Hit@1 | Hit@5 [95% CI] | MRR [95% CI] | nDCG@10 |
 |---|---|---|---|---|
-| structural / BM25 + LSA (RRF) | 0.479 | 0.825 [0.77, 0.88] | 0.620 [0.56, 0.68] | 0.680 |
+| **structural / hybrid + rerank** | **0.708** | **0.901** [0.85, 0.94] | **0.797** [0.75, 0.85] | **0.829** |
+| fixed / hybrid + rerank | 0.544 | 0.883 [0.83, 0.93] | 0.693 [0.64, 0.75] | 0.746 |
+| structural / hybrid | 0.520 | 0.871 [0.82, 0.92] | 0.664 [0.61, 0.72] | 0.719 |
+| structural / dense | 0.532 | 0.813 [0.75, 0.87] | 0.664 [0.61, 0.72] | 0.715 |
 | structural / BM25 | 0.468 | 0.784 [0.72, 0.84] | 0.610 [0.55, 0.67] | 0.673 |
 | fixed / BM25 | 0.415 | 0.813 [0.75, 0.87] | 0.581 [0.52, 0.64] | 0.644 |
-| fixed / BM25 + LSA (RRF) | 0.386 | 0.813 [0.75, 0.87] | 0.569 [0.51, 0.62] | 0.639 |
 | unit / BM25 | 0.363 | 0.702 [0.63, 0.77] | 0.513 [0.46, 0.57] | 0.582 |
 
-On dev, structural / BM25 scores Hit@5 0.845. The drop to 0.784 on test shows why the split matters: part of the dev score came from tuning on those questions.
+*Hybrid* is BM25 plus `bge-small-en-v1.5` embeddings; *rerank* adds a MiniLM cross-encoder.
 
-What the numbers show so far (findings 1–3 were measured on dev, while tuning):
+What the numbers show:
 
-1. **Chunking matters more than the retriever.** Structural chunks raise Hit@1 from 0.32 to 0.51 compared with fixed windows, at similar Hit@5. Whole-provision chunks are worst: long articles dilute the match.
-2. **Stemming was a cheap win.** Without it, "prohibited practice" did not match "prohibition of the AI practices" (Article 99(3)). Adding a Snowball stemmer raised structural/BM25 Hit@5 from 0.789 to 0.831 and MRR from 0.622 to 0.641.
-3. **Splitting up the definitions helped, but only partly.** Giving each of the 68 definitions in Article 3 its own chunk raised structural/BM25 Hit@5 from 0.831 to 0.845 and MRR from 0.641 to 0.654. On the 8 definition questions, Hit@5 went from 5 to 6: "deployer" and "provider" are now found, but "general-purpose AI model" dropped out of the top 5 and "AI system" still loses to recitals.
-4. **Keyword search fails on paraphrases.** The remaining misses are questions like *"Do chatbots have to tell users they are talking to an AI?"* (the law says "AI systems intended to interact directly with natural persons") and *"When does the AI Act apply?"* (Article 113). Dense and hybrid retrieval are meant to close this gap; the full grid measures whether they do.
+1. **Hybrid search with reranking clearly wins.** Compared with BM25 on the same chunks, it finds the right provision in the top 5 for 90% of unseen questions instead of 78%. MRR rises by 0.187 (95% CI 0.134 to 0.242, paired bootstrap). The price is about 200 ms per question on a GTX 1060, against under 1 ms for BM25.
+2. **Structure-aware chunks rank best.** With the best retriever, structural chunks beat fixed windows on Hit@1 (0.71 against 0.54). Hit@5 is similar.
+3. **Fine-tuning the embeddings did not help.** I trained `bge-small` for 8 epochs on 1,704 synthetic questions. The training loss fell from 0.57 to 0.06, but dev MRR peaked after one epoch. On test, that model is no better than the original: MRR changes by −0.003 (95% CI −0.040 to +0.034). Short, search-style synthetic questions are probably too different from real ones. See [`data/results/finetuned.md`](data/results/finetuned.md).
+4. **A held-out split changes the conclusions.** BM25 scored Hit@5 0.845 on the dev questions it was tuned on, but 0.784 on test. Fine-tuning also looked useful on dev (MRR +0.02) and was not.
+5. **Small fixes found on dev:** stemming raised structural/BM25 Hit@5 from 0.789 to 0.831, and giving each Article 3 definition its own chunk raised it to 0.845.
+
+Questions about dates ("From when does the AI Act apply?", Article 113) still fail on dev: the matching recitals rank higher.
 
 The full report is in [`data/results/latest.md`](data/results/latest.md) and on the dashboard at `/results`.
 
@@ -95,7 +100,8 @@ backend/
     evaluation.py    metrics, experiment runner, Markdown report
     api.py           FastAPI endpoints
     cli.py           aiact-rag ingest | ask | eval | serve
-  scripts/build_questions.py   the test set (source of truth)
+  scripts/build_questions.py   the evaluation set (source of truth)
+  scripts/finetune_embeddings.py   synthetic questions + contrastive fine-tuning
   tests/                       pytest suite
 web/                 Next.js App Router frontend
 experiments/         experiment grids (YAML)
@@ -143,6 +149,8 @@ Any OpenAI-compatible API also works. Set `LLM_PROVIDER=openai`, `OPENAI_API_KEY
 cd backend
 aiact-rag eval                                         # offline grid, no models, about 10 s
 aiact-rag eval --grid ../experiments/full.yaml         # + embeddings, hybrid, reranking
+python scripts/finetune_embeddings.py                  # optional: needs the [train] extra and a GPU
+aiact-rag eval --grid ../experiments/finetuned.yaml    # base vs. fine-tuned embeddings
 aiact-rag eval --grid ../experiments/full.yaml \
   --generate structural/hybrid+rerank --judge          # + answer quality (uses the LLM)
 ```
@@ -174,9 +182,11 @@ The test suite includes a check that every key fact in the answer key appears ve
 
 ## Roadmap
 
-- [ ] Run the full grid (dense, hybrid, rerank) and publish the numbers
+- [x] Run the full grid (dense, hybrid, rerank) and publish the numbers
+- [x] Fine-tune the embedding model and compare it with the base model on held-out questions
+- [ ] Try fine-tuning on questions written by an LLM, which should look more like real ones
 - [x] Index each Article 3 definition separately
-- [ ] Fix the remaining definition misses, e.g. by routing "what is X" queries to definitions
+- [ ] Fix timeline questions: Article 113 loses to the recitals that mention the same dates
 - [ ] Ingest the consolidated version (CELEX `02024R1689-20260727`) and add a "what changed" view
 - [ ] Generation evaluation with two local models (e.g. Llama 3.2 3B vs. Qwen3) and an LLM-as-judge agreement check against my own labels on 20 answers
 - [ ] Stream answers token by token

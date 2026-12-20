@@ -26,6 +26,8 @@ dependencies = [
 [project.optional-dependencies]
 # Neural retrieval + reranking (downloads models from Hugging Face on first use)
 dense = ["sentence-transformers>=3.0"]
+# Fine-tuning (scripts/finetune_embeddings.py): tokenizer for the T5 question generator
+train = ["sentence-transformers>=3.0", "sentencepiece>=0.2", "protobuf>=4"]
 dev = ["pytest>=8.0", "ruff>=0.5"]
 
 [project.scripts]

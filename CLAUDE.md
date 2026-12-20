@@ -16,6 +16,7 @@ pytest -q                                   # all tests, ~3 s, no network needed
 ruff check . && ruff format .
 aiact-rag eval                              # offline experiment grid, ~10 s
 aiact-rag eval --grid ../experiments/full.yaml   # needs the [dense] extra, downloads models once
+python scripts/finetune_embeddings.py       # needs [train] and a GPU, ~25 min; saves to data/models/ (not in git)
 aiact-rag ask "question" --retriever bm25 --provider none
 aiact-rag serve --reload                    # API on :8000
 
@@ -57,9 +58,10 @@ npm run dev | npm run lint | npx tsc --noEmit | npm run build
 
 ## Good next tasks (in rough order)
 
-1. Install `.[dense]`, run `experiments/full.yaml`, and update README results and findings.
-2. Definition questions fail (see "Misses" in `data/results/latest.md`). Try indexing each Article 3 definition as
-   its own chunk, and measure the effect.
+1. Timeline questions fail on dev (q068–q070): Article 113 loses to recitals with the same dates. Try a small boost
+   for articles over recitals, choose it on dev, and measure the effect.
+2. Fine-tuning on T5-generated questions did not beat the base model (see `data/results/finetuned.md`). Try questions
+   written by an LLM before changing the training setup.
 3. Add an ablation option to `RAGConfig` (e.g. `stem: bool`, `include_recitals: bool`) and add the variants to a grid.
 4. Run the generation evaluation with Ollama on the best config. Hand-label 20 answers and compare them with
    the LLM judge.
