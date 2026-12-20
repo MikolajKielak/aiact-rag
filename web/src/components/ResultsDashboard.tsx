@@ -41,12 +41,12 @@ function Dashboard({ report }: { report: EvalReport }) {
       <dl className="grid gap-3 sm:grid-cols-4">
         <Stat label="Best pipeline (on dev questions)" value={best.summary.config} mono />
         <Stat
-          label="Hit@5 of best (test)"
-          value={pct(best.summary["hit@5"]) + (ci ? ` (95% CI ${pct(ci[0])}–${pct(ci[1])})` : "")}
+          label="Hit@5 of best on test [95% CI]"
+          value={pct(best.summary["hit@5"]) + (ci ? ` [${pct(ci[0])}–${pct(ci[1])}]` : "")}
         />
         <Stat
           label="Questions"
-          value={`${report.n_questions} (scores use ${best.summary.n_answerable} answerable test questions)`}
+          value={`${report.n_questions} (${best.summary.n_answerable} scored)`}
         />
         <Stat label="Last run" value={new Date(report.created_at).toLocaleDateString("en-GB", { dateStyle: "medium" })} />
       </dl>
@@ -147,7 +147,7 @@ function Stat({ label, value, mono = false }: { label: string; value: string; mo
   return (
     <div className="rounded-lg border border-border bg-surface p-4">
       <dt className="text-xs uppercase tracking-wide text-text-2">{label}</dt>
-      <dd className={`mt-1 text-lg font-semibold ${mono ? "font-mono text-base" : ""}`}>{value}</dd>
+      <dd className={`mt-1 text-lg font-semibold ${mono ? "break-words font-mono text-base" : ""}`}>{value}</dd>
     </div>
   );
 }

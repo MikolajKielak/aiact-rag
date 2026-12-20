@@ -7,7 +7,9 @@ import types
 import numpy as np
 import pytest
 
+from aiact_rag.chunking import make_chunks
 from aiact_rag.pipeline import RAGConfig, RAGSystem
+from aiact_rag.retrieval import EmbeddingRetriever
 
 
 class FakeSentenceTransformer:
@@ -48,6 +50,18 @@ def test_embeddings_are_cached_on_disk(fake_st, corpus, tmp_path):
     assert list((tmp_path / "embeddings").glob("BAAI__bge-small-en-v1.5-*.npy"))
     RAGSystem(units=corpus, cache_dir=tmp_path).search("fines", cfg)
     assert FakeSentenceTransformer.calls == first + 1  # only the query was encoded again
+
+
+def test_config_name_shows_a_non_default_embedding_model():
+    assert RAGConfig(retriever="dense").name == "structural/dense"
+    assert RAGConfig(retriever="dense", embedding_model="my-model").name == "structural/dense[my-model]"
+    assert RAGConfig(retriever="bm25", embedding_model="my-model").name == "structural/bm25"  # model not used
+
+
+def test_fine_tuned_model_uses_its_saved_query_prefix(fake_st, corpus):
+    model = FakeSentenceTransformer("local")
+    model.prompts = {"query": "search: "}
+    assert EmbeddingRetriever(make_chunks(corpus, "unit"), "local", model=model).query_prefix == "search: "
 
 
 def test_hybrid_and_rerank_pipeline(fake_st, corpus, tmp_path):
