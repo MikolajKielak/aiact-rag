@@ -30,6 +30,8 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
+
 from .generate import format_sources
 from .llm import BaseLLM, NoLLM
 from .pipeline import DATA_DIR, RAGConfig, RAGSystem
@@ -37,6 +39,7 @@ from .pipeline import DATA_DIR, RAGConfig, RAGSystem
 QUESTIONS_PATH = DATA_DIR / "eval" / "questions.jsonl"
 RESULTS_DIR = DATA_DIR / "results"
 K_VALUES = (1, 3, 5, 10)
+SPLITS = ("dev", "test")
 
 
 # --------------------------------------------------------------------------- #
@@ -53,6 +56,7 @@ class Question:
     key_facts: list[list[str]]
     answerable: bool
     note: str = ""
+    split: str = "dev"  # "dev" for tuning, "test" for final numbers
 
 
 def load_questions(path: Path = QUESTIONS_PATH) -> list[Question]:
@@ -134,6 +138,27 @@ def _mean(values: list[float]) -> float:
     return round(statistics.fmean(values), 4) if values else float("nan")
 
 
+def bootstrap_ci(values: list[float], n: int = 10_000, seed: int = 0) -> list[float]:
+    """95% confidence interval of the mean: resample the questions with replacement
+    many times and take the middle 95% of the resulting means."""
+    v = np.asarray(values, dtype=float)
+    means = v[np.random.default_rng(seed).integers(0, len(v), size=(n, len(v)))].mean(axis=1)
+    return [round(float(x), 4) for x in np.percentile(means, [2.5, 97.5])]
+
+
+def retrieval_summary(rows: list[dict]) -> dict:
+    """Mean retrieval metrics over the answerable questions in ``rows``."""
+    answerable = [r for r in rows if "mrr" in r]
+    s: dict = {"n_questions": len(rows), "n_answerable": len(answerable)}
+    for key in [f"hit@{k}" for k in K_VALUES] + [f"recall@{k}" for k in K_VALUES] + ["mrr", "ndcg@10"]:
+        s[key] = _mean([r[key] for r in answerable])
+    cats: dict[str, list[float]] = {}
+    for r in answerable:
+        cats.setdefault(r["category"], []).append(r["hit@5"])
+    s["hit@5_by_category"] = {c: _mean(v) for c, v in sorted(cats.items())}
+    return s
+
+
 def evaluate_config(
     system: RAGSystem,
     cfg: RAGConfig,
@@ -143,7 +168,13 @@ def evaluate_config(
 ) -> dict:
     per_question = []
     for q in questions:
-        row: dict = {"id": q.id, "category": q.category, "question": q.question, "gold_units": q.gold_units}
+        row: dict = {
+            "id": q.id,
+            "split": q.split,
+            "category": q.category,
+            "question": q.question,
+            "gold_units": q.gold_units,
+        }
         t0 = time.perf_counter()
         hits, chunks = system.search(q.question, cfg, k=50)
         row["retrieval_ms"] = round((time.perf_counter() - t0) * 1000, 1)
@@ -179,10 +210,14 @@ def evaluate_config(
                 row["unsupported_claims"] = verdict["unsupported_claims"]
         per_question.append(row)
 
-    answerable = [r for r in per_question if "mrr" in r]
-    summary: dict = {"config": cfg.name, "n_questions": len(questions), "n_answerable": len(answerable)}
-    for key in [f"hit@{k}" for k in K_VALUES] + [f"recall@{k}" for k in K_VALUES] + ["mrr", "ndcg@10"]:
-        summary[key] = _mean([r[key] for r in answerable])
+    summary: dict = {"config": cfg.name, **retrieval_summary(per_question)}
+    for split in SPLITS:
+        rows = [r for r in per_question if r["split"] == split]
+        answerable = [r for r in rows if "mrr" in r]
+        if answerable:
+            summary[split] = retrieval_summary(rows)
+            for key in ("hit@5", "mrr"):
+                summary[split][f"{key}_ci95"] = bootstrap_ci([r[key] for r in answerable])
     summary["retrieval_ms_p50"] = round(statistics.median(r["retrieval_ms"] for r in per_question), 1)
     if generate and not isinstance(system.llm, NoLLM):
         for key in ["key_fact_recall", "citation_hit", "citation_precision", "faithful"]:
@@ -195,11 +230,6 @@ def evaluate_config(
         summary["generation_ms_p50"] = round(statistics.median(gen), 1) if gen else None
         toks = [(r.get("input_tokens") or 0) + (r.get("output_tokens") or 0) for r in per_question]
         summary["tokens_total"] = sum(toks)
-    # per-category breakdown (retrieval)
-    cats: dict[str, list[float]] = {}
-    for r in answerable:
-        cats.setdefault(r["category"], []).append(r["hit@5"])
-    summary["hit@5_by_category"] = {c: _mean(v) for c, v in sorted(cats.items())}
     return {"summary": summary, "config": asdict(cfg), "per_question": per_question}
 
 
@@ -248,6 +278,36 @@ def run_experiments(
     return report
 
 
+def best_run(runs: list[dict]) -> dict:
+    """The pipeline with the best MRR on dev. Choosing on test would make its score too optimistic."""
+    return max(runs, key=lambda r: r["summary"].get("dev", r["summary"])["mrr"])
+
+
+def paired_difference(run: dict, baseline: dict, metric: str = "mrr", split: str = "test") -> dict | None:
+    """Mean per-question difference with a 95% CI. Both pipelines answer the same
+    questions, so comparing them pairwise is more sensitive than comparing two CIs."""
+    base = {r["id"]: r[metric] for r in baseline["per_question"] if metric in r and r["split"] == split}
+    diffs = [r[metric] - base[r["id"]] for r in run["per_question"] if metric in r and r["id"] in base]
+    return {"mean": _mean(diffs), "ci95": bootstrap_ci(diffs)} if diffs else None
+
+
+def _retrieval_table(runs: list[dict], split: str) -> list[str]:
+    lines = [
+        "| Config | Hit@1 | Hit@5 [95% CI] | Recall@5 | MRR [95% CI] | nDCG@10 | p50 ms |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in sorted(runs, key=lambda r: -r["summary"][split]["mrr"]):
+        s = r["summary"][split]
+        hit_lo, hit_hi = s["hit@5_ci95"]
+        mrr_lo, mrr_hi = s["mrr_ci95"]
+        lines.append(
+            f"| {r['summary']['config']} | {s['hit@1']:.3f} | {s['hit@5']:.3f} [{hit_lo:.2f}, {hit_hi:.2f}] | "
+            f"{s['recall@5']:.3f} | {s['mrr']:.3f} [{mrr_lo:.2f}, {mrr_hi:.2f}] | {s['ndcg@10']:.3f} | "
+            f"{r['summary']['retrieval_ms_p50']} |"
+        )
+    return lines
+
+
 def markdown_report(report: dict) -> str:
     lines = [
         "# Evaluation results",
@@ -256,19 +316,22 @@ def markdown_report(report: dict) -> str:
         f"- Corpus: {report['corpus_version']}",
         f"- Questions: {report['n_questions']}",
         f"- LLM: {report['llm']['provider']} / {report['llm']['model']}",
-        "",
-        "## Retrieval (provision level)",
-        "",
-        "| Config | Hit@1 | Hit@5 | Recall@5 | MRR | nDCG@10 | p50 ms |",
-        "|---|---|---|---|---|---|---|",
     ]
     ranked = sorted(report["runs"], key=lambda r: -r["summary"]["mrr"])
-    for r in ranked:
-        s = r["summary"]
-        lines.append(
-            f"| {s['config']} | {s['hit@1']:.3f} | {s['hit@5']:.3f} | {s['recall@5']:.3f} | "
-            f"{s['mrr']:.3f} | {s['ndcg@10']:.3f} | {s['retrieval_ms_p50']} |"
-        )
+    best = best_run(report["runs"])
+    titles = {"test": "held-out test questions", "dev": "dev questions, used for tuning"}
+    for split in ("test", "dev"):
+        if split in best["summary"]:
+            n = best["summary"][split]["n_answerable"]
+            lines += ["", f"## Retrieval: {titles[split]} ({n} answerable)", ""]
+            lines += _retrieval_table(report["runs"], split)
+    baseline = next((r for r in report["runs"] if r["summary"]["config"] == "structural/bm25"), None)
+    if baseline and baseline is not best and (d := paired_difference(best, baseline)):
+        lines += [
+            "",
+            f"Best on dev: **{best['summary']['config']}**. Its test MRR differs from structural/bm25 by "
+            f"{d['mean']:+.3f} (95% CI {d['ci95'][0]:+.3f} to {d['ci95'][1]:+.3f}, paired bootstrap).",
+        ]
     gen_runs = [r for r in ranked if "key_fact_recall" in r["summary"]]
     if gen_runs:
         lines += [
@@ -286,10 +349,10 @@ def markdown_report(report: dict) -> str:
                 f"{s['citation_precision']:.3f} | {s['correct_refusal']:.3f} | {faithful} | "
                 f"{s['invalid_citations']} | {s['generation_ms_p50']} |"
             )
-    best = ranked[0]
-    misses = [q for q in best["per_question"] if q.get("hit@5") == 0.0]
+    # Only dev misses are listed: reading test failures would invite tuning on them.
+    misses = [q for q in best["per_question"] if q.get("hit@5") == 0.0 and q["split"] == "dev"]
     if misses:
-        lines += ["", f"## Misses of the best config ({best['summary']['config']}, not in top 5)", ""]
+        lines += ["", f"## Dev misses of the best config ({best['summary']['config']}, not in top 5)", ""]
         for q in misses:
             lines.append(
                 f"- **{q['id']}** {q['question']} — gold: {', '.join(q['gold_units'])}; got: {', '.join(q['top_units'][:5])}"

@@ -28,6 +28,8 @@ npm run dev | npm run lint | npx tsc --noEmit | npm run build
 - `data/eval/questions.jsonl` is generated from `backend/scripts/build_questions.py`. Edit the script, then run
   it. `tests/test_questions.py` checks that the first phrase of every key-fact group appears verbatim in the gold
   provisions. Never weaken that test to make a question pass; fix the question.
+- Questions have a `split`. Tune on `dev` only. Never look at individual `test` failures to change the pipeline, and
+  quote `test` numbers in README.md. Use the confidence intervals before calling one pipeline better than another.
 - Retrieval metrics are computed at **provision level** (unit ids like `art_5`), not chunk level. Keep it that way
   so chunkers stay comparable.
 - Any change to chunking, tokenization or retrieval must be followed by `aiact-rag eval`. Report the before/after

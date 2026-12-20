@@ -27,17 +27,27 @@ export default async function ResultsDashboard() {
 }
 
 function Dashboard({ report }: { report: EvalReport }) {
-  const summaries = report.runs.map((r) => r.summary);
-  const best = [...report.runs].sort((a, b) => b.summary.mrr - a.summary.mrr)[0];
-  const misses = best.per_question.filter((q) => q["hit@5"] === 0);
+  // Pick the best pipeline on the dev questions, but show scores on the held-out test questions.
+  const devMrr = (s: RunSummary) => (s.dev ?? s).mrr;
+  const runs = report.runs.map((r) => ({ ...r, summary: { ...r.summary, ...r.summary.test } }));
+  const summaries = runs.map((r) => r.summary);
+  const best = [...runs].sort((a, b) => devMrr(b.summary) - devMrr(a.summary))[0];
+  const misses = best.per_question.filter((q) => q["hit@5"] === 0 && q.split !== "test");
+  const ci = best.summary.test?.["hit@5_ci95"];
   const generated = summaries.filter((s) => s.key_fact_recall !== undefined);
 
   return (
     <div className="space-y-10">
       <dl className="grid gap-3 sm:grid-cols-4">
-        <Stat label="Best pipeline (by MRR)" value={best.summary.config} mono />
-        <Stat label="Hit@5 of best" value={pct(best.summary["hit@5"])} />
-        <Stat label="Questions" value={`${report.n_questions} (${best.summary.n_answerable} answerable)`} />
+        <Stat label="Best pipeline (on dev questions)" value={best.summary.config} mono />
+        <Stat
+          label="Hit@5 of best (test)"
+          value={pct(best.summary["hit@5"]) + (ci ? ` (95% CI ${pct(ci[0])}–${pct(ci[1])})` : "")}
+        />
+        <Stat
+          label="Questions"
+          value={`${report.n_questions} (scores use ${best.summary.n_answerable} answerable test questions)`}
+        />
         <Stat label="Last run" value={new Date(report.created_at).toLocaleDateString("en-GB", { dateStyle: "medium" })} />
       </dl>
 
@@ -109,7 +119,8 @@ function Dashboard({ report }: { report: EvalReport }) {
         </div>
         <div className="space-y-3">
           <h2 className="font-serif text-xl font-semibold">Where the best pipeline fails</h2>
-          <p className="text-sm text-text-2">Questions whose answer was not in the top 5 results.</p>
+          <p className="text-sm text-text-2">Dev questions whose answer was not in the top 5 results. Test failures are not shown, so they
+            can&apos;t influence tuning.</p>
           <ul className="space-y-2 text-sm">
             {misses.map((q) => (
               <li key={q.id} className="rounded-lg border border-border bg-surface p-3">
