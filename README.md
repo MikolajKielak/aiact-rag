@@ -14,7 +14,7 @@ Most RAG demos show that something *runs*. This project focuses on whether it *w
 
 - **Structure-aware ingestion.** The official EUR-Lex HTML is parsed into 306 provisions (113 articles, 180 recitals, 13 annexes). Each keeps its official anchor, so every answer links to the exact paragraph on EUR-Lex.
 - **Three chunking strategies:**
-  - *structural*: one chunk per paragraph or annex point, with precise citations such as `Article 5(1)` or `Article 3, points (1)–(4)`
+  - *structural*: one chunk per paragraph or annex point, with precise citations such as `Article 5(1)` or `Article 3, point (4)`
   - *fixed*: 200-word windows
   - *unit*: whole provisions
 - **Four retrievers:**
@@ -42,17 +42,18 @@ These are offline baselines (BM25 and LSA, no neural models) on 76 questions, 71
 
 | Pipeline | Hit@1 | Hit@5 | MRR | nDCG@10 |
 |---|---|---|---|---|
-| structural / BM25 | 0.493 | **0.831** | **0.641** | **0.688** |
-| structural / BM25 + LSA (RRF) | 0.479 | 0.817 | 0.633 | 0.672 |
+| structural / BM25 | 0.507 | **0.845** | **0.654** | **0.701** |
+| structural / BM25 + LSA (RRF) | 0.493 | **0.845** | 0.645 | 0.696 |
 | fixed / BM25 + LSA (RRF) | 0.352 | 0.831 | 0.572 | 0.645 |
 | fixed / BM25 | 0.324 | 0.817 | 0.549 | 0.619 |
 | unit / BM25 | 0.254 | 0.704 | 0.458 | 0.532 |
 
 What the numbers show so far:
 
-1. **Chunking matters more than the retriever.** Structural chunks raise Hit@1 from 0.32 to 0.49 compared with fixed windows, at similar Hit@5. Whole-provision chunks are worst: long articles dilute the match.
+1. **Chunking matters more than the retriever.** Structural chunks raise Hit@1 from 0.32 to 0.51 compared with fixed windows, at similar Hit@5. Whole-provision chunks are worst: long articles dilute the match.
 2. **Stemming was a cheap win.** Without it, "prohibited practice" did not match "prohibition of the AI practices" (Article 99(3)). Adding a Snowball stemmer raised structural/BM25 Hit@5 from 0.789 to 0.831 and MRR from 0.622 to 0.641.
-3. **Keyword search fails on paraphrases.** The remaining misses are questions like *"Do chatbots have to tell users they are talking to an AI?"* (the law says "AI systems intended to interact directly with natural persons") and *"When does the AI Act apply?"* (Article 113). Definition questions also lose to recitals. Dense and hybrid retrieval are meant to close this gap; the full grid measures whether they do.
+3. **Splitting up the definitions helped, but only partly.** Giving each of the 68 definitions in Article 3 its own chunk raised structural/BM25 Hit@5 from 0.831 to 0.845 and MRR from 0.641 to 0.654. On the 8 definition questions, Hit@5 went from 5 to 6: "deployer" and "provider" are now found, but "general-purpose AI model" dropped out of the top 5 and "AI system" still loses to recitals.
+4. **Keyword search fails on paraphrases.** The remaining misses are questions like *"Do chatbots have to tell users they are talking to an AI?"* (the law says "AI systems intended to interact directly with natural persons") and *"When does the AI Act apply?"* (Article 113). Dense and hybrid retrieval are meant to close this gap; the full grid measures whether they do.
 
 The full report is in [`data/results/latest.md`](data/results/latest.md) and on the dashboard at `/results`.
 
@@ -167,7 +168,8 @@ The test suite includes a check that every key fact in the answer key appears ve
 ## Roadmap
 
 - [ ] Run the full grid (dense, hybrid, rerank) and publish the numbers
-- [ ] Fix definition questions: index each Article 3 definition separately, or route "what is X" queries to definitions
+- [x] Index each Article 3 definition separately
+- [ ] Fix the remaining definition misses, e.g. by routing "what is X" queries to definitions
 - [ ] Ingest the consolidated version (CELEX `02024R1689-20260727`) and add a "what changed" view
 - [ ] Generation evaluation with two local models (e.g. Llama 3.2 3B vs. Qwen3) and an LLM-as-judge agreement check against my own labels on 20 answers
 - [ ] Stream answers token by token
