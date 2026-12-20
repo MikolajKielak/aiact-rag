@@ -99,7 +99,8 @@ def render_lines(el: Tag) -> list[str]:
             continue
         if not isinstance(child, Tag):
             continue
-        if child.name == "p":
+        # A <span> holding only inline content (text, links) is one line, like a <p>.
+        if child.name == "p" or (child.name == "span" and not child.find(["p", "table", "div"])):
             t = clean(child.get_text(" "))
             if t:
                 lines.append(t)
@@ -108,6 +109,9 @@ def render_lines(el: Tag) -> list[str]:
                 if tr.find_parent("table") is not child:
                     continue  # nested tables are rendered by the recursive call
                 tds = tr.find_all("td", recursive=False)
+                # Some annexes use three columns: an empty indent cell, then label | content.
+                while len(tds) > 2 and not tds[0].get_text(strip=True):
+                    tds = tds[1:]
                 if len(tds) >= 2:
                     label = clean(tds[0].get_text(" "))
                     body = render_lines(tds[1])
