@@ -11,12 +11,21 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 import textwrap
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+
+def _use_utf8_output() -> None:
+    """Piped output on Windows defaults to a legacy encoding (e.g. cp1252) that
+    cannot represent every character we print, such as "→", and would crash."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
 
 
 def _load_grid(path: Path):
@@ -88,6 +97,7 @@ def cmd_serve(args) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    _use_utf8_output()
     load_dotenv()
     p = argparse.ArgumentParser(prog="aiact-rag", description="RAG over the EU AI Act, with evaluation.")
     sub = p.add_subparsers(dest="cmd", required=True)
