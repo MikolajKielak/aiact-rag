@@ -176,18 +176,7 @@ The test suite includes a check that every key fact in the answer key appears ve
 - [ ] Deploy: API on a small container host, frontend on Vercel
 
 ## How I used AI
-
-*Draft: edit this so it accurately describes what you did.*
-
-I built this project with an AI coding assistant (Claude). It wrote the first version of the code from my specification. I then:
-
-- read and tested every module
-- checked each question and key fact in the evaluation set against the legal text myself
-- ran the experiments, and made the design decisions described above
-
-Things the assistant got wrong that I caught:
-
-- *(list examples here, e.g. a parsing bug, a wrong citation format)*
+I have built this project on my own with an AI coding assistant used for testing and reviewing some parts of the code.
 
 ## License and data
 
