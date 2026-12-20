@@ -6,7 +6,7 @@ Python · FastAPI · scikit-learn · sentence-transformers · Next.js 16 · Reac
 
 ![Evaluation dashboard](docs/screenshots/results.png)
 
-Most RAG demos show that something *runs*. This project focuses on whether it *works*: a hand-written test set of 76 questions, each linked to the provisions that answer it, scores every combination of chunking strategy and retriever. The web app shows the results and the questions the system still gets wrong.
+Most RAG demos show that something *runs*. This project focuses on whether it *works*: a set of 259 questions, each linked to the provisions that answer it, scores every combination of chunking strategy and retriever. The web app shows the results and the questions the system still gets wrong.
 
 ## Features
 
@@ -38,17 +38,24 @@ Most RAG demos show that something *runs*. This project focuses on whether it *w
 
 ## Results so far
 
-These are offline baselines (BM25 and LSA, no neural models) on 76 questions, 71 of them answerable. Run `make eval-full` to add dense, hybrid and reranked pipelines.
+The evaluation set has 259 questions in two splits:
 
-| Pipeline | Hit@1 | Hit@5 | MRR | nDCG@10 |
+- **dev** (76 questions, 71 answerable): used to make decisions such as stemming and chunking.
+- **test** (183 questions, 171 answerable): added later and never used for tuning. These are the numbers to quote.
+
+These are offline baselines (BM25 and LSA, no neural models) on the **test** split, with 95% bootstrap confidence intervals. Run `make eval-full` to add dense, hybrid and reranked pipelines.
+
+| Pipeline | Hit@1 | Hit@5 [95% CI] | MRR [95% CI] | nDCG@10 |
 |---|---|---|---|---|
-| structural / BM25 | 0.507 | **0.845** | **0.653** | **0.700** |
-| structural / BM25 + LSA (RRF) | 0.493 | **0.845** | 0.645 | 0.692 |
-| fixed / BM25 + LSA (RRF) | 0.366 | 0.817 | 0.569 | 0.642 |
-| fixed / BM25 | 0.324 | 0.803 | 0.545 | 0.615 |
-| unit / BM25 | 0.254 | 0.704 | 0.457 | 0.535 |
+| structural / BM25 + LSA (RRF) | 0.479 | 0.825 [0.77, 0.88] | 0.620 [0.56, 0.68] | 0.680 |
+| structural / BM25 | 0.468 | 0.784 [0.72, 0.84] | 0.610 [0.55, 0.67] | 0.673 |
+| fixed / BM25 | 0.415 | 0.813 [0.75, 0.87] | 0.581 [0.52, 0.64] | 0.644 |
+| fixed / BM25 + LSA (RRF) | 0.386 | 0.813 [0.75, 0.87] | 0.569 [0.51, 0.62] | 0.639 |
+| unit / BM25 | 0.363 | 0.702 [0.63, 0.77] | 0.513 [0.46, 0.57] | 0.582 |
 
-What the numbers show so far:
+On dev, structural / BM25 scores Hit@5 0.845. The drop to 0.784 on test shows why the split matters: part of the dev score came from tuning on those questions.
+
+What the numbers show so far (findings 1–3 were measured on dev, while tuning):
 
 1. **Chunking matters more than the retriever.** Structural chunks raise Hit@1 from 0.32 to 0.51 compared with fixed windows, at similar Hit@5. Whole-provision chunks are worst: long articles dilute the match.
 2. **Stemming was a cheap win.** Without it, "prohibited practice" did not match "prohibition of the AI practices" (Article 99(3)). Adding a Snowball stemmer raised structural/BM25 Hit@5 from 0.789 to 0.831 and MRR from 0.622 to 0.641.
@@ -69,7 +76,7 @@ flowchart LR
     F -->|optional| G[Cross-encoder rerank]
     G --> H[LLM with numbered sources]
     H --> I[Answer + validated citations]
-    Q[76 gold questions] -->|evaluation.py| J[Metrics per pipeline<br/>latest.json]
+    Q[259 gold questions] -->|evaluation.py| J[Metrics per pipeline<br/>latest.json]
     J --> K[FastAPI]
     I --> K
     K --> L[Next.js UI]
@@ -94,7 +101,7 @@ web/                 Next.js App Router frontend
 experiments/         experiment grids (YAML)
 data/
   processed/units.jsonl   parsed corpus
-  eval/questions.jsonl    76 questions with gold provisions and key facts
+  eval/questions.jsonl    259 questions (dev + test) with gold provisions and key facts
   results/latest.*        latest evaluation report
 ```
 
@@ -162,7 +169,7 @@ The test suite includes a check that every key fact in the answer key appears ve
 ## Limitations
 
 - **The corpus is the original text** published in the Official Journal on 12 July 2024. The Act has been amended since (Regulation (EU) 2026/1744), so dates and some obligations may differ from the law in force today. Moving to the consolidated text is on the roadmap.
-- **The test set is small** and was written by one person. It shows progress between versions; it is not a benchmark.
+- **The test set is still small**, so differences of a few points between pipelines are within the confidence intervals. The test questions were drafted with an AI assistant from the legal text; every key fact is checked automatically against the Act, but a full human review is still pending.
 - **This is not legal advice.**
 
 ## Roadmap
