@@ -56,8 +56,9 @@ npm run dev | npm run lint | npx tsc --noEmit | npm run build
 ## Good next tasks (in rough order)
 
 1. Install `.[dense]`, run `experiments/full.yaml`, and update README results and findings.
-2. Definition questions fail (see "Misses" in `data/results/latest.md`). Try indexing each Article 3 definition as
-   its own chunk, and measure the effect.
+2. Fix the remaining definition misses. Each Article 3 definition is now its own chunk (structural/bm25: 6 of 8 in
+   the top 5, was 5), but q001 ("AI system") and q006 ("general-purpose AI model") still miss. Try routing "what is X"
+   questions to the matching definition, and measure the effect.
 3. Add an ablation option to `RAGConfig` (e.g. `stem: bool`, `include_recitals: bool`) and add the variants to a grid.
 4. Run the generation evaluation with Ollama on the best config. Hand-label 20 answers and compare them with
    the LLM judge.
