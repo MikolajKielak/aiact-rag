@@ -42,11 +42,11 @@ These are offline baselines (BM25 and LSA, no neural models) on 76 questions, 71
 
 | Pipeline | Hit@1 | Hit@5 | MRR | nDCG@10 |
 |---|---|---|---|---|
-| structural / BM25 | 0.507 | **0.845** | **0.654** | **0.701** |
-| structural / BM25 + LSA (RRF) | 0.493 | **0.845** | 0.645 | 0.696 |
-| fixed / BM25 + LSA (RRF) | 0.352 | 0.831 | 0.572 | 0.645 |
-| fixed / BM25 | 0.324 | 0.817 | 0.549 | 0.619 |
-| unit / BM25 | 0.254 | 0.704 | 0.458 | 0.532 |
+| structural / BM25 | 0.507 | **0.845** | **0.653** | **0.700** |
+| structural / BM25 + LSA (RRF) | 0.493 | **0.845** | 0.645 | 0.692 |
+| fixed / BM25 + LSA (RRF) | 0.366 | 0.817 | 0.569 | 0.642 |
+| fixed / BM25 | 0.324 | 0.803 | 0.545 | 0.615 |
+| unit / BM25 | 0.254 | 0.704 | 0.457 | 0.535 |
 
 What the numbers show so far:
 
