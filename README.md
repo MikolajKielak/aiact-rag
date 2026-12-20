@@ -6,7 +6,7 @@ Python · FastAPI · scikit-learn · sentence-transformers · Next.js 16 · Reac
 
 ![Evaluation dashboard](docs/screenshots/results.png)
 
-Most RAG demos show that something *runs*. This project focuses on whether it *works*: a hand-written test set of 76 questions, each linked to the provisions that answer it, scores every combination of chunking strategy and retriever. The web app shows the results and the questions the system still gets wrong.
+Most RAG demos show that something *runs* and the project focuses on whether it *works*: a hand-written test set of 76 questions, each linked to the provisions that answer it, scores every combination of chunking strategy and retriever. The web app shows the results and the questions the system still gets wrong.
 
 ## Features
 
@@ -24,7 +24,7 @@ Most RAG demos show that something *runs*. This project focuses on whether it *w
   - a hybrid that combines rankings with Reciprocal Rank Fusion
 
   An optional cross-encoder reranks the top candidates.
-- **Grounded answers.** The LLM sees numbered sources and must cite them (`[S2]`). If the sources don't answer the question, it has to say so. Citations to sources that don't exist are detected and flagged in the UI.
+- **Grounded answers.** The LLM sees numbered sources and must cite them (`[S2]`). In the case that the sources don't answer the question, it has to say so. Citations to sources that don't exist are detected and flagged in the UI.
 - **Works with any model, or none:**
   - Ollama (local and free)
   - any OpenAI-compatible API
