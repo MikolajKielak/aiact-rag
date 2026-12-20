@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aiact-rag"
+version = "0.1.0"
+description = "Retrieval-augmented question answering over the EU AI Act, with a reproducible evaluation harness."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "beautifulsoup4>=4.12",
+  "lxml>=5.0",
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "scikit-learn>=1.4",
+  "httpx>=0.27",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "pydantic>=2.6",
+  "python-dotenv>=1.0",
+  "pyyaml>=6.0",
+  "snowballstemmer>=2.2",
+]
+
+[project.optional-dependencies]
+# Neural retrieval + reranking (downloads models from Hugging Face on first use)
+dense = ["sentence-transformers>=3.0"]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+
+[project.scripts]
+aiact-rag = "aiact_rag.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["aiact_rag"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["scripts/build_questions.py"]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501", "SIM905"]  # long strings in prompts/tables are fine; formatter handles code

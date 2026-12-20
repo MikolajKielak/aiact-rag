@@ -1,0 +1,21 @@
+# Needs the 'dense' extra (sentence-transformers). First run downloads
+# BAAI/bge-small-en-v1.5 (~130 MB) and the cross-encoder (~90 MB); embeddings are
+# cached in data/cache/, so later runs are fast.
+#   aiact-rag eval --grid ../experiments/full.yaml
+#   aiact-rag eval --grid ../experiments/full.yaml --generate structural/hybrid+rerank
+defaults:
+  k_context: 5
+  k_candidates: 30
+  embedding_model: BAAI/bge-small-en-v1.5
+experiments:
+  - {chunker: structural, retriever: bm25}
+  - {chunker: structural, retriever: dense}
+  - {chunker: structural, retriever: hybrid}
+  - {chunker: structural, retriever: hybrid, rerank: true}
+  - {chunker: fixed, retriever: bm25}
+  - {chunker: fixed, retriever: dense}
+  - {chunker: fixed, retriever: hybrid}
+  - {chunker: fixed, retriever: hybrid, rerank: true}
+  - {chunker: unit, retriever: bm25}
+  - {chunker: unit, retriever: dense}
+  - {chunker: unit, retriever: hybrid}

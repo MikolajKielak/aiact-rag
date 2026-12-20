@@ -1,0 +1,15 @@
+# Runs anywhere, no model downloads: keyword search (BM25) and a classic
+# TF-IDF + SVD "dense" baseline (LSA), across all three chunking strategies.
+#   aiact-rag eval --grid ../experiments/offline.yaml
+defaults:
+  k_context: 5
+experiments:
+  - {chunker: structural, retriever: bm25}
+  - {chunker: structural, retriever: lsa}
+  - {chunker: structural, retriever: hybrid-lsa}
+  - {chunker: fixed, retriever: bm25}
+  - {chunker: fixed, retriever: lsa}
+  - {chunker: fixed, retriever: hybrid-lsa}
+  - {chunker: unit, retriever: bm25}
+  - {chunker: unit, retriever: lsa}
+  - {chunker: unit, retriever: hybrid-lsa}

@@ -1,0 +1,192 @@
+# AI Act RAG
+
+**Ask questions about the EU AI Act and get answers that cite the exact article, with a measured, reproducible evaluation of how well retrieval works.**
+
+Python · FastAPI · scikit-learn · sentence-transformers · Next.js 16 · React 19 · TypeScript · Tailwind CSS 4
+
+![Evaluation dashboard](docs/screenshots/results.png)
+
+Most RAG demos show that something *runs*. This project focuses on whether it *works*: a hand-written test set of 76 questions, each linked to the provisions that answer it, scores every combination of chunking strategy and retriever. The web app shows the results and the questions the system still gets wrong.
+
+## Features
+
+![Ask page in extractive mode](docs/screenshots/ask.png)
+
+- **Structure-aware ingestion.** The official EUR-Lex HTML is parsed into 306 provisions (113 articles, 180 recitals, 13 annexes). Each keeps its official anchor, so every answer links to the exact paragraph on EUR-Lex.
+- **Three chunking strategies:**
+  - *structural*: one chunk per paragraph or annex point, with precise citations such as `Article 5(1)` or `Article 3, points (1)–(4)`
+  - *fixed*: 200-word windows
+  - *unit*: whole provisions
+- **Four retrievers:**
+  - BM25 (keyword search)
+  - LSA (an offline "dense" baseline)
+  - sentence-transformer embeddings
+  - a hybrid that combines rankings with Reciprocal Rank Fusion
+
+  An optional cross-encoder reranks the top candidates.
+- **Grounded answers.** The LLM sees numbered sources and must cite them (`[S2]`). If the sources don't answer the question, it has to say so. Citations to sources that don't exist are detected and flagged in the UI.
+- **Works with any model, or none:**
+  - Ollama (local and free)
+  - any OpenAI-compatible API
+  - Anthropic
+  - an *extractive* mode with no LLM at all
+- **Evaluation harness:**
+  - retrieval metrics: Hit@k, Recall@k, MRR, nDCG@10
+  - answer metrics: key-fact recall, citation accuracy, correct refusals on unanswerable questions, optional LLM-as-judge faithfulness check
+  - latency and token counts
+- **Accessible web UI:** semantic HTML, keyboard navigation, live regions for answers, a focusable chart with a table alternative, and light and dark themes.
+
+## Results so far
+
+These are offline baselines (BM25 and LSA, no neural models) on 76 questions, 71 of them answerable. Run `make eval-full` to add dense, hybrid and reranked pipelines.
+
+| Pipeline | Hit@1 | Hit@5 | MRR | nDCG@10 |
+|---|---|---|---|---|
+| structural / BM25 | 0.493 | **0.831** | **0.641** | **0.688** |
+| structural / BM25 + LSA (RRF) | 0.479 | 0.817 | 0.633 | 0.672 |
+| fixed / BM25 + LSA (RRF) | 0.352 | 0.831 | 0.572 | 0.645 |
+| fixed / BM25 | 0.324 | 0.817 | 0.549 | 0.619 |
+| unit / BM25 | 0.254 | 0.704 | 0.458 | 0.532 |
+
+What the numbers show so far:
+
+1. **Chunking matters more than the retriever.** Structural chunks raise Hit@1 from 0.32 to 0.49 compared with fixed windows, at similar Hit@5. Whole-provision chunks are worst: long articles dilute the match.
+2. **Stemming was a cheap win.** Without it, "prohibited practice" did not match "prohibition of the AI practices" (Article 99(3)). Adding a Snowball stemmer raised structural/BM25 Hit@5 from 0.789 to 0.831 and MRR from 0.622 to 0.641.
+3. **Keyword search fails on paraphrases.** The remaining misses are questions like *"Do chatbots have to tell users they are talking to an AI?"* (the law says "AI systems intended to interact directly with natural persons") and *"When does the AI Act apply?"* (Article 113). Definition questions also lose to recitals. Dense and hybrid retrieval are meant to close this gap; the full grid measures whether they do.
+
+The full report is in [`data/results/latest.md`](data/results/latest.md) and on the dashboard at `/results`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[EUR-Lex HTML] -->|ingest.py| B[306 provisions<br/>units.jsonl]
+    B -->|chunking.py| C[structural / fixed / unit chunks]
+    C --> D[BM25]
+    C --> E[Embeddings]
+    D & E -->|RRF| F[Hybrid ranking]
+    F -->|optional| G[Cross-encoder rerank]
+    G --> H[LLM with numbered sources]
+    H --> I[Answer + validated citations]
+    Q[76 gold questions] -->|evaluation.py| J[Metrics per pipeline<br/>latest.json]
+    J --> K[FastAPI]
+    I --> K
+    K --> L[Next.js UI]
+```
+
+```
+backend/
+  aiact_rag/
+    ingest.py        EUR-Lex HTML → provisions (articles, recitals, annexes)
+    chunking.py      structural / fixed / unit chunking with citations
+    retrieval.py     BM25, LSA, embeddings, Reciprocal Rank Fusion
+    rerank.py        cross-encoder reranking
+    llm.py           Ollama / OpenAI-compatible / Anthropic / none
+    generate.py      prompt, citation parsing, refusals
+    pipeline.py      ties it together; caches indexes across configs
+    evaluation.py    metrics, experiment runner, Markdown report
+    api.py           FastAPI endpoints
+    cli.py           aiact-rag ingest | ask | eval | serve
+  scripts/build_questions.py   the test set (source of truth)
+  tests/                       pytest suite
+web/                 Next.js App Router frontend
+experiments/         experiment grids (YAML)
+data/
+  processed/units.jsonl   parsed corpus
+  eval/questions.jsonl    76 questions with gold provisions and key facts
+  results/latest.*        latest evaluation report
+```
+
+## Quick start
+
+You need Python 3.11+ and Node 20+. Ollama is optional.
+
+```bash
+# 1. Backend
+cd backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev,dense]"      # drop ",dense" for the lightweight offline install
+cp ../.env.example ../.env
+aiact-rag serve                    # http://127.0.0.1:8000/docs
+
+# 2. Frontend (new terminal)
+cd web
+npm install
+npm run dev                        # http://localhost:3000
+```
+
+The parsed corpus is included, so `ingest` is optional. Run `aiact-rag ingest` to re-download it from EUR-Lex and parse it again.
+
+### Getting written answers (free, local)
+
+Without an LLM the app runs in extractive mode and shows the best passages. For written answers:
+
+```bash
+# install Ollama from https://ollama.com, then:
+ollama pull llama3.2:3b
+# in .env:  LLM_PROVIDER=ollama
+```
+
+Any OpenAI-compatible API also works. Set `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `LLM_MODEL` and optionally `OPENAI_BASE_URL`. For Claude, set `LLM_PROVIDER=anthropic`.
+
+### Running the evaluation
+
+```bash
+cd backend
+aiact-rag eval                                         # offline grid, no models, about 10 s
+aiact-rag eval --grid ../experiments/full.yaml         # + embeddings, hybrid, reranking
+aiact-rag eval --grid ../experiments/full.yaml \
+  --generate structural/hybrid+rerank --judge          # + answer quality (uses the LLM)
+```
+
+Results go to `data/results/latest.json` (read by the dashboard) and `latest.md`.
+
+### Tests
+
+```bash
+cd backend && pytest && ruff check .
+cd web && npm run lint && npm run build
+```
+
+The test suite includes a check that every key fact in the answer key appears verbatim in the provision it is attributed to, so the gold set stays grounded in the legal text.
+
+## Design decisions
+
+- **Provision-level metrics.** Chunks of different sizes can't be compared directly, so retrieved chunks are mapped to their article, recital or annex and de-duplicated before scoring.
+- **Reciprocal Rank Fusion for hybrid search.** BM25 and cosine scores are on different scales. RRF uses only ranks, so it needs no tuning.
+- **Extractive fallback.** The app and the evaluation work without any model or API key, so CI can run the whole pipeline. A model is an upgrade, not a requirement.
+- **Server vs. client rendering.** Page shells and *How it works* are prerendered static HTML. The question form is a Client Component because it holds state. The evaluation dashboard is an async Server Component: it fetches results on the server at request time and streams in behind `<Suspense>` (Partial Prerendering), so no results JSON is shipped to the browser. The browser only calls `/api/*`, which Next.js proxies to FastAPI, so there's no CORS setup and no backend URL in client code.
+- **Citation validation.** Citation markers are parsed and checked against the sources the model actually received. Invalid citations are counted in the evaluation and highlighted in the UI.
+
+## Limitations
+
+- **The corpus is the original text** published in the Official Journal on 12 July 2024. The Act has been amended since (Regulation (EU) 2026/1744), so dates and some obligations may differ from the law in force today. Moving to the consolidated text is on the roadmap.
+- **The test set is small** and was written by one person. It shows progress between versions; it is not a benchmark.
+- **This is not legal advice.**
+
+## Roadmap
+
+- [ ] Run the full grid (dense, hybrid, rerank) and publish the numbers
+- [ ] Fix definition questions: index each Article 3 definition separately, or route "what is X" queries to definitions
+- [ ] Ingest the consolidated version (CELEX `02024R1689-20260727`) and add a "what changed" view
+- [ ] Generation evaluation with two local models (e.g. Llama 3.2 3B vs. Qwen3) and an LLM-as-judge agreement check against my own labels on 20 answers
+- [ ] Stream answers token by token
+- [ ] Deploy: API on a small container host, frontend on Vercel
+
+## How I used AI
+
+*Draft: edit this so it accurately describes what you did.*
+
+I built this project with an AI coding assistant (Claude). It wrote the first version of the code from my specification. I then:
+
+- read and tested every module
+- checked each question and key fact in the evaluation set against the legal text myself
+- ran the experiments, and made the design decisions described above
+
+Things the assistant got wrong that I caught:
+
+- *(list examples here, e.g. a parsing bug, a wrong citation format)*
+
+## License and data
+
+Code: MIT (see `LICENSE`). The legal text is © European Union, from [EUR-Lex](https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng). It is reused under Commission Decision 2011/833/EU (see `NOTICE`). Only the Official Journal version is authentic.

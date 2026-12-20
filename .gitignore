@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets
+.env
+.env.local
+
+# Data that is downloaded or regenerated
+data/raw/
+data/cache/
+data/results/run-*.json
+
+# Node / Next.js
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+web/*.tsbuildinfo
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

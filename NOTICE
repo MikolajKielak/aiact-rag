@@ -1,0 +1,13 @@
+The MIT license in LICENSE covers the code in this repository only.
+
+data/processed/units.jsonl contains the text of Regulation (EU) 2024/1689
+(Artificial Intelligence Act) as published in the Official Journal of the
+European Union, OJ L, 2024/1689, 12.7.2024, retrieved from EUR-Lex:
+https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng
+
+© European Union, https://eur-lex.europa.eu/, 1998-2026.
+Reused in accordance with Commission Decision 2011/833/EU on the reuse of
+Commission documents. The text has been reformatted (split into provisions and
+paragraphs, footnotes removed). Only the Official Journal version is authentic.
+
+The questions in data/eval/questions.jsonl were written for this project.
