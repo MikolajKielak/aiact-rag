@@ -16,9 +16,16 @@ def test_chunks_have_unique_ids_and_stay_within_one_provision(corpus, strategy):
 def test_structural_citations_are_precise(corpus):
     cites = {c.citation for c in make_chunks(corpus, "structural")}
     assert "Article 99(3)" in cites
-    assert "Article 3, points (1)–(4)" in cites
+    assert "Article 3, point (4)" in cites
     assert "Annex III, point 1." in cites
     assert "Recital 12" in cites
+
+
+def test_each_definition_is_its_own_structural_chunk(corpus):
+    chunks = {c.citation: c for c in make_chunks(corpus, "structural") if c.unit_id == "art_3"}
+    assert list(chunks) == [f"Article 3, point ({n})" for n in range(1, 69)]
+    assert chunks["Article 3, point (4)"].body.startswith("(4) ‘deployer’ means")
+    assert "\n" in chunks["Article 3, point (49)"].body  # sub-points (a)–(d) stay with 'serious incident'
 
 
 def test_fixed_chunks_respect_size(corpus):
