@@ -6,7 +6,7 @@ Python · FastAPI · scikit-learn · sentence-transformers · Next.js 16 · Reac
 
 ![Evaluation dashboard](docs/screenshots/results.png)
 
-Most RAG demos show that something *runs* and the project focuses on whether it *works*: a hand-written test set of 76 questions, each linked to the provisions that answer it, scores every combination of chunking strategy and retriever. The web app shows the results and the questions the system still gets wrong.
+I have built this to measure how often retrieval finds the right provision. A hand-written test set of 76 questions, each linked to the provisions that answer it, is used to score combinations of chunking strategy and retriever. The web app shows the results, including the questions the system still gets wrong.
 
 ## Features
 
