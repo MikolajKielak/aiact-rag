@@ -42,6 +42,10 @@ npm run dev | npm run lint | npx tsc --noEmit | npm run build
 - Accessibility is a requirement: labels on every control, visible focus, `aria-live` for async results, and a
   table alternative for every chart.
 
+  ## Commits and PRs
+
+- Never add "Co-Authored-By: Claude" or "Generated with Claude Code" to commit messages or PR descriptions.
+
 ## Code map
 
 - `ingest.py`: EUR-Lex HTML → `Unit` (id, type, label, title, chapter, parts[]). Nested points are indented by
