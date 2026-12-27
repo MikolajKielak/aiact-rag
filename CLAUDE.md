@@ -16,6 +16,7 @@ pytest -q                                   # all tests, ~3 s, no network needed
 ruff check . && ruff format .
 aiact-rag eval                              # offline experiment grid, ~10 s
 aiact-rag eval --grid ../experiments/full.yaml   # needs the [dense] extra, downloads models once
+python scripts/finetune_embeddings.py       # needs [train] and a GPU, ~25 min; saves to data/models/ (not in git)
 aiact-rag ask "question" --retriever bm25 --provider none
 aiact-rag serve --reload                    # API on :8000
 
@@ -28,6 +29,8 @@ npm run dev | npm run lint | npx tsc --noEmit | npm run build
 - `data/eval/questions.jsonl` is generated from `backend/scripts/build_questions.py`. Edit the script, then run
   it. `tests/test_questions.py` checks that the first phrase of every key-fact group appears verbatim in the gold
   provisions. Never weaken that test to make a question pass; fix the question.
+- Questions have a `split`. Tune on `dev` only. Never look at individual `test` failures to change the pipeline, and
+  quote `test` numbers in README.md. Use the confidence intervals before calling one pipeline better than another.
 - Retrieval metrics are computed at **provision level** (unit ids like `art_5`), not chunk level. Keep it that way
   so chunkers stay comparable.
 - Any change to chunking, tokenization or retrieval must be followed by `aiact-rag eval`. Report the before/after
@@ -57,10 +60,10 @@ npm run dev | npm run lint | npx tsc --noEmit | npm run build
 
 ## Good next tasks (in rough order)
 
-1. Install `.[dense]`, run `experiments/full.yaml`, and update README results and findings.
-2. Fix the remaining definition misses. Each Article 3 definition is now its own chunk (structural/bm25: 6 of 8 in
-   the top 5, was 5), but q001 ("AI system") and q006 ("general-purpose AI model") still miss. Try routing "what is X"
-   questions to the matching definition, and measure the effect.
+1. Timeline questions fail on dev (q068–q070): Article 113 loses to recitals with the same dates. Try a small boost
+   for articles over recitals, choose it on dev, and measure the effect.
+2. Fine-tuning on T5-generated questions did not beat the base model (see `data/results/finetuned.md`). Try questions
+   written by an LLM before changing the training setup.
 3. Add an ablation option to `RAGConfig` (e.g. `stem: bool`, `include_recitals: bool`) and add the variants to a grid.
 4. Run the generation evaluation with Ollama on the best config. Hand-label 20 answers and compare them with
    the LLM judge.
