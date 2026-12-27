@@ -13,6 +13,7 @@ __pycache__/
 # Data that is downloaded or regenerated
 data/raw/
 data/cache/
+data/models/
 data/results/run-*.json
 
 # Node / Next.js

@@ -34,7 +34,17 @@ export type Options = {
 
 export type MetricKey = "hit@1" | "hit@3" | "hit@5" | "hit@10" | "recall@5" | "mrr" | "ndcg@10";
 
+export type SplitSummary = {
+  n_questions: number;
+  n_answerable: number;
+  "hit@5_by_category": Record<string, number>;
+  "hit@5_ci95": [number, number];
+  mrr_ci95: [number, number];
+} & Record<MetricKey, number>;
+
 export type RunSummary = {
+  dev?: SplitSummary;
+  test?: SplitSummary;
   config: string;
   n_questions: number;
   n_answerable: number;
@@ -51,6 +61,7 @@ export type RunSummary = {
 
 export type QuestionRow = {
   id: string;
+  split?: "dev" | "test";
   category: string;
   question: string;
   gold_units: string[];

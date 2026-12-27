@@ -13,7 +13,7 @@ export default function ResultsPage() {
       <section className="max-w-3xl space-y-3">
         <h1 className="font-serif text-3xl font-semibold tracking-tight">How well does retrieval work?</h1>
         <p className="text-lg text-text-2">
-          Every pipeline variant is scored on a hand-written test set of questions whose answers were checked
+          Every pipeline variant is scored on held-out test questions whose key facts were checked
           against the legal text. A question counts as a hit when the article, annex or recital that answers it is
           retrieved.
         </p>

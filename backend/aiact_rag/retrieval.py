@@ -168,35 +168,47 @@ class EmbeddingRetriever(_DenseBase):
 
     name = "dense"
 
-    def __init__(self, chunks: list[Chunk], model_name: str, cache_dir: Path | None = None, batch_size: int = 32):
+    def __init__(
+        self,
+        chunks: list[Chunk],
+        model_name: str,
+        cache_dir: Path | None = None,
+        batch_size: int = 32,
+        model=None,  # an already loaded model, e.g. one that is being fine-tuned
+    ):
         try:
             from sentence_transformers import SentenceTransformer
         except ImportError as e:  # pragma: no cover - depends on optional extra
             raise RuntimeError("Dense retrieval needs the optional 'dense' extra: pip install -e '.[dense]'") from e
 
         self.model_name = model_name
-        self.model = SentenceTransformer(model_name)
-        self.query_prefix = QUERY_PREFIXES.get(model_name, "")
+        self.model = model if model is not None else SentenceTransformer(model_name)
+        # Fine-tuned models store their query prefix as a prompt in the model folder.
+        saved_prompts = getattr(self.model, "prompts", None) or {}
+        self.query_prefix = QUERY_PREFIXES.get(model_name) or saved_prompts.get("query") or ""
         passage_prefix = PASSAGE_PREFIXES.get(model_name, "")
         texts = [passage_prefix + c.text for c in chunks]
 
         cache_file = None
         if cache_dir is not None:
-            digest = hashlib.sha256(("\x1e".join(texts) + model_name).encode()).hexdigest()[:16]
-            slug = model_name.replace("/", "__")
+            # A local model can be retrained under the same path, so its timestamp is part of the key.
+            weights = Path(model_name) / "model.safetensors"
+            version = str(weights.stat().st_mtime_ns) if weights.exists() else ""
+            digest = hashlib.sha256(("\x1e".join(texts) + model_name + version).encode()).hexdigest()[:16]
+            slug = Path(model_name).name if weights.exists() else model_name.replace("/", "__")
             cache_file = Path(cache_dir) / f"{slug}-{digest}.npy"
             if cache_file.exists():
                 self.matrix = np.load(cache_file)
                 return
 
-        m = self.model.encode(texts, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=True)
+        m = self.model.encode(texts, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=model is None)
         self.matrix = np.asarray(m, dtype=np.float32)
         if cache_file is not None:
             cache_file.parent.mkdir(parents=True, exist_ok=True)
             np.save(cache_file, self.matrix)
 
     def encode_query(self, query: str) -> np.ndarray:
-        q = self.model.encode([self.query_prefix + query], normalize_embeddings=True)[0]
+        q = self.model.encode([self.query_prefix + query], normalize_embeddings=True, show_progress_bar=False)[0]
         return np.asarray(q, dtype=np.float32)
 
 

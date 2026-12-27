@@ -22,14 +22,14 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q
-      # Offline evaluation as a regression check: fails if the best Hit@5 drops below 0.80
+      # Offline evaluation as a regression check: fails if the best dev Hit@5 drops below 0.80
       - run: aiact-rag eval --grid ../experiments/offline.yaml
       - run: |
           python - <<'PY'
           import json
           r = json.load(open("../data/results/latest.json"))
-          best = max(run["summary"]["hit@5"] for run in r["runs"])
-          print(f"best hit@5 = {best:.3f}")
+          best = max(run["summary"]["dev"]["hit@5"] for run in r["runs"])
+          print(f"best dev hit@5 = {best:.3f}")
           assert best >= 0.80, "retrieval quality regressed"
           PY
 
